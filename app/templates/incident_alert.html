@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Сповіщення про небезпечний інцидент</title>
+</head>
+<body>
+  <h2>Зафіксовано небезпечний інцидент забруднення повітря</h2>
+  <p>Вітаємо, <strong>${user.name}</strong>!</p>
+  <ul>
+    <li><strong>Станція (ID):</strong> ${incident.station_id}</li>
+    <li><strong>Показник / інцидент:</strong> ${incident.pollutant}</li>
+    <li><strong>Зафіксоване значення:</strong> ${incident.measured_value}</li>
+    <li><strong>Поріг:</strong> ${incident.threshold_value}</li>
+    <li><strong>Час виявлення:</strong> ${incident.detected_at.isoformat()}</li>
+  </ul>
+  <p>Рекомендуємо перевірити актуальні дані в системі моніторингу.</p>
+</body>
+</html>
