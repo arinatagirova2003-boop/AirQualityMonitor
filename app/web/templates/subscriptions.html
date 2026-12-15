@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import station_select %}
+{% block title %}Підписки{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Сповіщення</h1>
+  <p class="page-head__sub">Лист прийде, коли в обраному місті повітря стане небезпечним.</p>
+</div>
+
+<div class="two-col">
+  <form method="post" action="{{ url_for('subscriptions') }}" class="form-card">
+    <h2>Нова підписка</h2>
+    <div class="field{% if errors.email %} has-error{% endif %}">
+      <label for="email">E-mail</label>
+      <input type="email" id="email" name="email" required maxlength="255" value="{{ values.email }}">
+      {% if errors.email %}<small class="error">{{ errors.email }}</small>{% endif %}
+    </div>
+    <div class="field{% if errors.name %} has-error{% endif %}">
+      <label for="name">Ім'я <span class="muted">(необов'язково)</span></label>
+      <input type="text" id="name" name="name" maxlength="255" value="{{ values.name }}">
+      {% if errors.name %}<small class="error">{{ errors.name }}</small>{% endif %}
+    </div>
+    <div class="field{% if errors.station_id %} has-error{% endif %}">
+      <label for="station_id">Місто</label>
+      {{ station_select(stations, values.station_id, all_label='— оберіть місто —', required=true) }}
+      {% if errors.station_id %}<small class="error">{{ errors.station_id }}</small>{% endif %}
+    </div>
+    <label class="checkbox">
+      <input type="checkbox" name="email_enabled" value="true"{% if values.email_enabled %} checked{% endif %}>
+      Отримувати email при досягненні небезпечного рівня
+    </label>
+    <p class="hint">Листи ставить у чергу сервіс сповіщень (Роль 6) і надсилає фоновий воркер — не одразу в момент інциденту.</p>
+    <div class="form-actions"><button type="submit">Зберегти підписку</button></div>
+  </form>
+
+  <section class="form-card">
+    <h2>Мої підписки</h2>
+    <form method="get" action="{{ url_for('subscriptions') }}" class="inline-form">
+      <input type="email" name="email" placeholder="your@email.com" value="{{ email }}" aria-label="E-mail">
+      <button type="submit" class="button--ghost">Показати</button>
+    </form>
+
+    {% if not email %}
+      <p class="muted">Введіть e-mail, щоб побачити свої підписки.</p>
+    {% elif not subscriptions %}
+      <p class="muted">Для {{ email }} підписок немає.</p>
+    {% else %}
+      <table class="compact">
+        <thead><tr><th>Місто</th><th>Email-сповіщення</th><th></th></tr></thead>
+        <tbody>
+          {% for sub, station_name in subscriptions %}
+            <tr>
+              <td>{{ station_name }}</td>
+              <td>{{ 'увімкнено' if sub.email_enabled else 'вимкнено' }}</td>
+              <td>
+                <form method="post" action="{{ url_for('subscriptions_delete', subscription_id=sub.id) }}">
+                  <input type="hidden" name="email" value="{{ email }}">
+                  <button type="submit" class="link link--danger">Відписатися</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="hint">Щоб змінити налаштування для міста, збережіть підписку на нього ще раз.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

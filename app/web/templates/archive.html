@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hazard_badge, value_cell, station_select %}
+{% block title %}Архів{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Архів</h1>
+  <p class="page-head__sub">Середньодобові показники після нічної агрегації.</p>
+</div>
+
+<form method="get" action="{{ url_for('archive') }}" class="filters">
+  <div class="field">
+    <label for="station_id">Місто</label>
+    {{ station_select(stations, station_id, all_label='Усі міста') }}
+  </div>
+  <div class="field">
+    <label for="date_from">З</label>
+    <input type="date" id="date_from" name="date_from" value="{{ date_from }}">
+  </div>
+  <div class="field">
+    <label for="date_to">По</label>
+    <input type="date" id="date_to" name="date_to" value="{{ date_to }}">
+  </div>
+  <button type="submit">Застосувати</button>
+</form>
+
+{% for e in errors %}<div class="flash flash--error">{{ e }}</div>{% endfor %}
+
+<section class="export-bar" aria-labelledby="export-title">
+  <h2 id="export-title" class="export-bar__title">Завантажити звіт</h2>
+  <form method="post" action="{{ url_for('exports_create') }}" class="filters filters--export">
+    <input type="hidden" name="date_from" value="{{ date_from }}">
+    <input type="hidden" name="date_to" value="{{ date_to }}">
+    <div class="field">
+      <label for="export_station_id">Місто</label>
+      <select id="export_station_id" name="station_id" required{% if not station_id %} disabled{% endif %}>
+        {% if not station_id %}
+          <option value="">— оберіть місто у фільтрі —</option>
+        {% endif %}
+        {% for s in stations %}
+          <option value="{{ s.id }}"{% if station_id == s.id %} selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="report_format">Формат</label>
+      <select id="report_format" name="report_format">
+        <option value="csv">CSV</option>
+        <option value="pdf">PDF</option>
+      </select>
+    </div>
+    <button type="submit"{% if not station_id %} disabled{% endif %}>Поставити в чергу</button>
+  </form>
+  {% if not station_id %}
+    <p class="hint">Щоб експортувати звіт, спочатку оберіть одне місто у фільтрі архіву (не «Усі міста»).</p>
+  {% else %}
+    <p class="hint">Звіт генерується у фоні (Роль 6). Після постановки відкриється сторінка статусу.</p>
+  {% endif %}
+</section>
+
+<p class="summary-line">
+  <span><b>{{ stats.days }}</b> {{ 'запис' if stats.days % 10 == 1 and stats.days % 100 != 11 else 'записів' }} за період</span>
+  <span class="text-moderate"><b>{{ stats.warning }}</b> з перевищенням порогу попередження</span>
+  <span class="text-bad"><b>{{ stats.critical }}</b> з перевищенням критичного порогу</span>
+</p>
+
+{% if not rows %}
+  <div class="empty">За обраний період зведень немає. Вони з'являються після нічної агрегації.</div>
+{% else %}
+  <section class="block">
+    <h2>Середньодобовий PM2.5</h2>
+    <div class="chart-box chart-box--tall"><canvas id="trend-chart" aria-label="Графік середньодобового PM2.5"></canvas></div>
+    <div class="chart-legend" id="trend-legend"></div>
+  </section>
+  <h2>Усі дні</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th><th>Місто</th>
+          <th class="num">PM2.5 сер.</th><th class="num">PM2.5 макс.</th>
+          <th class="num">PM10 сер.</th><th class="num">PM10 макс.</th>
+          <th class="num">Найгірший AQI</th><th>Рівень</th><th>Норма</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          {% set s = row.s %}
+          <tr>
+            <td>{{ s.summary_date.strftime('%d.%m.%Y') }}</td>
+            <td>{{ row.station }}</td>
+            {{ value_cell(s.avg_pm2_5, thresholds.get('pm2_5')) }}
+            {{ value_cell(s.max_pm2_5, thresholds.get('pm2_5')) }}
+            {{ value_cell(s.avg_pm10, thresholds.get('pm10')) }}
+            {{ value_cell(s.max_pm10, thresholds.get('pm10')) }}
+            <td class="num">{{ s.worst_aqi|num }}</td>
+            <td>{{ hazard_badge(s.hazard_level) }}</td>
+            <td>
+              {% if row.worst == 'critical' %}<span class="text-bad">перевищено ГДК</span>
+              {% elif row.worst == 'warning' %}<span class="text-moderate">попередження</span>
+              {% else %}<span class="text-good">у нормі</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">«Норма» оцінюється за середньодобовими PM2.5 і PM10 відносно таблиці порогових значень. Короткочасні піки видно в стовпцях «макс.».</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if rows %}
+<script type="application/json" id="trend-data">{{ chart|tojson }}</script>
+{% include "_chart_scripts.html" %}
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('trend-data').textContent);
+  var css = AirCharts.css;
+  var legend = document.getElementById('trend-legend');
+  AirCharts.themedChart(document.getElementById('trend-chart'), function () {
+    var options = AirCharts.baseOptions();
+    options.plugins.thresholds = { lines: [
+      { value: data.warning, label: 'попередження', color: css('--moderate') },
+      { value: data.critical, label: 'критичний поріг', color: css('--bad') }
+    ] };
+    options.scales.y.title = { display: true, text: 'мкг/м³', color: css('--ink-2'), font: { family: 'Manrope', size: 11 } };
+    options.plugins.tooltip.callbacks = {
+      label: function (item) { return ' ' + item.dataset.label + ': ' + item.formattedValue; }
+    };
+    // Colour follows the city (fixed order by name), never its rank.
+    var datasets = data.series.map(function (s, i) {
+      var color = css('--series-' + (i % 5 + 1));
+      return {
+        label: s.name, data: s.values, borderColor: color, backgroundColor: color,
+        borderWidth: 2, tension: 0.3, spanGaps: true,
+        pointRadius: data.labels.length > 40 ? 0 : 2.5, pointHoverRadius: 5,
+        pointStyle: 'circle'
+      };
+    });
+    legend.innerHTML = '';
+    if (datasets.length > 1) {
+      datasets.forEach(function (d) {
+        var item = document.createElement('span');
+        var swatch = document.createElement('i');
+        swatch.style.background = d.borderColor;
+        item.append(swatch, document.createTextNode(d.label));
+        legend.append(item);
+      });
+    }
+    return { type: 'line', data: { labels: data.labels, datasets: datasets }, options: options, plugins: [AirCharts.thresholdPlugin] };
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

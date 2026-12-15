@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Звіт #{{ job.id }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Звіт #{{ job.id }}</h1>
+  <p class="page-head__sub">
+    {{ station.name if station else ('Станція #' ~ job.station_id) }}
+    · {{ job.date_from.strftime('%d.%m.%Y') }}–{{ job.date_to.strftime('%d.%m.%Y') }}
+    · {{ job.report_format|upper }}
+  </p>
+</div>
+
+<div class="export-status" id="export-status" data-status="{{ job.status }}" data-poll-url="{{ url_for('exports_status_json', job_id=job.id) }}">
+  <p class="summary-line">
+    <span>Статус: <b id="status-label">{{ status_label }}</b></span>
+    <span class="muted" id="status-code">{{ job.status }}</span>
+  </p>
+
+  {% if job.status == 'failed' %}
+    <div class="flash flash--error" id="status-error" role="alert">
+      {{ job.error_message or 'Не вдалося згенерувати звіт.' }}
+    </div>
+  {% else %}
+    <div class="flash flash--error" id="status-error" role="alert" hidden></div>
+  {% endif %}
+
+  {% if job.status in ('pending', 'processing') %}
+    <p class="hint" id="status-hint">
+      Завдання в черзі. Переконайтеся, що запущено воркер:
+      <code>python -m app.services.role6_scheduler</code>
+    </p>
+  {% endif %}
+
+  <div class="form-actions" id="download-wrap"{% if job.status != 'completed' %} hidden{% endif %}>
+    <a class="button" id="download-link" href="{{ url_for('exports_download', job_id=job.id) }}">Завантажити файл</a>
+  </div>
+
+  <p class="hint"><a href="{{ url_for('archive') }}?station_id={{ job.station_id }}&amp;date_from={{ job.date_from.isoformat() }}&amp;date_to={{ job.date_to.isoformat() }}">← Назад до архіву</a></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if poll %}
+<script>
+(function () {
+  var root = document.getElementById('export-status');
+  var url = root.dataset.pollUrl;
+  var label = document.getElementById('status-label');
+  var code = document.getElementById('status-code');
+  var err = document.getElementById('status-error');
+  var wrap = document.getElementById('download-wrap');
+  var link = document.getElementById('download-link');
+  var hint = document.getElementById('status-hint');
+
+  function apply(data) {
+    label.textContent = data.status_label || data.status;
+    code.textContent = data.status;
+    root.dataset.status = data.status;
+    if (data.status === 'failed') {
+      err.hidden = false;
+      err.textContent = data.error_message || 'Не вдалося згенерувати звіт.';
+      if (hint) hint.hidden = true;
+      return false;
+    }
+    if (data.status === 'completed' && data.download_url) {
+      wrap.hidden = false;
+      link.href = data.download_url;
+      if (hint) hint.hidden = true;
+      return false;
+    }
+    return true;
+  }
+
+  function tick() {
+    fetch(url, { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (apply(data)) setTimeout(tick, 2000);
+      })
+      .catch(function () { setTimeout(tick, 4000); });
+  }
+
+  setTimeout(tick, 2000);
+})();
+</script>
+{% endif %}
+{% endblock %}

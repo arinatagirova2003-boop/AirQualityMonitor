@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "_macros.html" import aqi_badge, value_cell, station_select %}
+{% block title %}{{ station.name if station else 'Дашборд' }}{% endblock %}
+{% block topbar_class %} topbar--over{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
+
+{% block hero %}
+{% set level = aqi_level(latest.aqi if latest else none) %}
+{% set photo = city_image(station.name) if station else none %}
+{% set pm = (latest.pm2_5 if latest and latest.pm2_5 is not none else 0)|float %}
+<section class="hero hero--{{ level.key }}{% if photo %} hero--photo{% endif %}"
+         style="--haze: {{ [[pm / 90, 0.06]|max, 0.62]|min|round(3) }};{% if photo %} --photo: url('{{ url_for('static', path=photo) }}');{% endif %}"
+         data-pm="{{ pm }}">
+  <div class="hero__sky" aria-hidden="true"></div>
+  <div class="hero__haze" aria-hidden="true"></div>
+  <canvas class="hero__dust" id="dust" aria-hidden="true"></canvas>
+
+  <div class="wrap hero__inner">
+    <div class="hero__place">
+      <form method="get" action="{{ url_for('dashboard') }}" class="city-picker">
+        <label for="station_id" class="sr-only">Місто</label>
+        {{ station_select(stations, station.id if station else none, auto=true) }}
+        <noscript><button type="submit">Показати</button></noscript>
+      </form>
+      <h1 class="hero__city">{{ station.name if station else 'Немає станцій' }}</h1>
+      {% if latest %}
+        <p class="hero__time">Вимір о {{ latest.recorded_at|dt('%H:%M, %d.%m.%Y') }}</p>
+      {% endif %}
+    </div>
+
+    {% if latest %}
+    <figure class="gauge gauge--{{ level.key }}" data-value="{{ latest.aqi or 0 }}">
+      <svg viewBox="0 0 220 128" role="img" aria-label="Європейський індекс якості повітря {{ latest.aqi }}, {{ level.label }}">
+        <path class="gauge__zone gauge__zone--good" pathLength="100" d="M20 110 A90 90 0 0 1 200 110" stroke-dasharray="40 100" />
+        <path class="gauge__zone gauge__zone--moderate" pathLength="100" d="M20 110 A90 90 0 0 1 200 110" stroke-dasharray="0 40.6 19.4 100" />
+        <path class="gauge__zone gauge__zone--bad" pathLength="100" d="M20 110 A90 90 0 0 1 200 110" stroke-dasharray="0 60.6 39.4 100" />
+        <path class="gauge__value" pathLength="100" d="M20 110 A90 90 0 0 1 200 110"
+              style="--to: {{ 100 - [[latest.aqi or 0, 0]|max, 100]|min }}" />
+      </svg>
+      <div class="gauge__readout">
+        <span class="gauge__number" data-count="{{ latest.aqi or 0 }}">{{ latest.aqi if latest.aqi is not none else '—' }}</span>
+        <span class="gauge__unit">EAQI</span>
+      </div>
+      <figcaption>
+        <strong class="gauge__level">{{ level.label|capitalize }}</strong>
+        <span>{{ level_note(latest.aqi) }}</span>
+      </figcaption>
+    </figure>
+    {% endif %}
+  </div>
+
+  {% if latest %}
+  <div class="wrap">
+    <dl class="pollutants">
+      {% for key in ['pm2_5', 'pm10', 'no2', 'o3', 'co'] %}
+        {% set t = thresholds.get(key) %}
+        {% set flag = exceedance(latest[key], t) %}
+        {% set share = (latest[key]|float / t.critical_threshold|float * 100) if (t and latest[key] is not none) else none %}
+        <div class="pollutant{% if flag %} pollutant--{{ flag }}{% endif %}">
+          <dt>{{ pollutant_labels[key] }}</dt>
+          <dd>{{ latest[key]|num }}</dd>
+          {% if share is not none %}
+            <div class="pollutant__bar" title="{{ share|round|int }}% від критичного порогу">
+              <span style="--w: {{ [share, 100]|min|round(1) }}%"></span>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </dl>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block content %}
+{% if not station %}
+  <div class="empty">
+    <p>Немає жодної активної станції.</p>
+    <a class="button" href="{{ url_for('stations_create') }}">Додати станцію</a>
+  </div>
+{% elif not latest %}
+  <div class="empty">
+    <p>Для станції {{ station.name }} ще немає вимірів. Вони з'являться після першого збору даних.</p>
+  </div>
+{% else %}
+  <section class="block day">
+    <div class="day__chart">
+      <h2>PM2.5 за останню добу</h2>
+      <p class="block__sub">Пунктир показує пороги з таблиці нормативів. Наведіть на графік, щоб побачити значення.</p>
+      <div class="chart-box chart-box--tall"><canvas id="day-chart" aria-label="Графік PM2.5 за добу"></canvas></div>
+    </div>
+    <aside class="day__incidents">
+      <h2>Інциденти</h2>
+      {% if incidents %}
+        <ul class="incident-list">
+          {% for i in incidents[:3] %}
+            <li>
+              <i class="pulse" aria-hidden="true"></i>
+              <div>
+                <strong>{{ pollutant_labels.get(i.pollutant, i.pollutant) }}: {{ i.measured_value|num }}</strong>
+                <span>поріг {{ i.threshold_value|num }}, з {{ i.detected_at|dt }}</span>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        <a href="{{ url_for('incidents') }}?station_id={{ station.id }}&status=active">Усі активні інциденти ({{ incidents|length }})</a>
+      {% else %}
+        <p class="calm">Активних перевищень немає.</p>
+        <a href="{{ url_for('incidents') }}?station_id={{ station.id }}">Журнал інцидентів</a>
+      {% endif %}
+    </aside>
+  </section>
+
+  <section class="block">
+    <h2>Станції на мапі</h2>
+    <p class="block__sub">Колір точки показує останній індекс якості повітря. Натисніть на місто, щоб відкрити його.</p>
+    <div id="map" class="map" aria-label="Мапа станцій"></div>
+    <noscript><p>Мапа потребує JavaScript.</p></noscript>
+  </section>
+
+  <section class="block">
+    <h2>Погодинні виміри</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Час</th><th scope="col">AQI</th>
+            {% for key in ['pm2_5', 'pm10', 'no2', 'o3', 'co'] %}<th scope="col" class="num">{{ pollutant_labels[key] }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in records %}
+            <tr>
+              <td>{{ r.recorded_at|dt('%H:%M') }} <span class="muted">{{ r.recorded_at|dt('%d.%m') }}</span></td>
+              <td>{{ aqi_badge(r.aqi) }}</td>
+              {% for key in ['pm2_5', 'pm10', 'no2', 'o3', 'co'] %}{{ value_cell(r[key], thresholds.get(key)) }}{% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "_legend.html" %}
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if latest %}
+<script type="application/json" id="day-data">{{ chart|tojson }}</script>
+<script type="application/json" id="map-data">{{ map_points|tojson }}</script>
+{% include "_chart_scripts.html" %}
+<script src="{{ url_for('static', path='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', path='dashboard.js') }}"></script>
+{% endif %}
+{% endblock %}

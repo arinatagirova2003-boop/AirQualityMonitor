@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Станції{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Станції</h1>
+  <a class="button" href="{{ url_for('stations_create') }}">Додати станцію</a>
+</div>
+
+{% if not stations %}
+  <div class="empty">Станцій ще немає.</div>
+{% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Назва</th><th class="num">Широта</th><th class="num">Довгота</th><th>Статус</th><th>Дані</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for s in stations %}
+          <tr{% if not s.is_active %} class="is-muted"{% endif %}>
+            <td>
+              <a class="city-cell" href="{{ url_for('dashboard') }}?station_id={{ s.id }}">
+                {% set photo = city_image(s.name) %}
+                <span class="city-thumb"{% if photo %} style="background-image: url('{{ url_for('static', path=photo) }}')"{% endif %} aria-hidden="true">{% if not photo %}{{ s.name[:1] }}{% endif %}</span>
+                {{ s.name }}
+              </a>
+            </td>
+            <td class="num">{{ '%.5f'|format(s.latitude) }}</td>
+            <td class="num">{{ '%.5f'|format(s.longitude) }}</td>
+            <td>
+              {% if s.is_active %}<span class="badge badge--good"><i class="dot" aria-hidden="true"></i>активна</span>
+              {% else %}<span class="badge badge--unknown"><i class="dot" aria-hidden="true"></i>вимкнена</span>{% endif %}
+            </td>
+            <td>{{ 'є виміри' if s.id in with_data else '—' }}</td>
+            <td class="actions">
+              <a href="{{ url_for('stations_edit', station_id=s.id) }}">Редагувати</a>
+              <form method="post" action="{{ url_for('stations_toggle', station_id=s.id) }}">
+                <button type="submit" class="link">{{ 'Вимкнути' if s.is_active else 'Увімкнути' }}</button>
+              </form>
+              {% if s.id not in with_data %}
+                <form method="post" action="{{ url_for('stations_delete', station_id=s.id) }}"
+                      data-confirm="Видалити станцію «{{ s.name }}»?">
+                  <button type="submit" class="link link--danger">Видалити</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Станцію з вимірами не можна видалити (історія зберігається) — її можна лише вимкнути. Вимкнені станції не опитуються і не показуються на дашборді.</p>
+{% endif %}
+{% endblock %}

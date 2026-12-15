@@ -1,0 +1,35 @@
+{# AQI value with a coloured dot and the level in words (colour is never the only cue) #}
+{% macro aqi_badge(value) -%}
+  {%- set level = aqi_level(value) -%}
+  <span class="badge badge--{{ level.key }}">
+    <i class="dot" aria-hidden="true"></i>{{ value if value is not none else '—' }}
+    <span class="badge__text">{{ level.label }}</span>
+  </span>
+{%- endmacro %}
+
+{# Badge for daily hazard_level enum #}
+{% macro hazard_badge(value) -%}
+  {%- set level = hazard_level(value) -%}
+  <span class="badge badge--{{ level.key }}"><i class="dot" aria-hidden="true"></i>{{ level.label }}</span>
+{%- endmacro %}
+
+{# Numeric table cell highlighted when it crosses the pollutant threshold #}
+{% macro value_cell(value, threshold) -%}
+  {%- set flag = exceedance(value, threshold) -%}
+  <td class="num{% if flag %} exceed exceed--{{ flag }}{% endif %}"
+      {%- if flag %} title="{{ 'Критичний поріг' if flag == 'critical' else 'Поріг попередження' }}: {{ (threshold.critical_threshold if flag == 'critical' else threshold.warning_threshold)|num }}"{% endif %}>
+    {{- value|num -}}
+  </td>
+{%- endmacro %}
+
+{# <select> with stations; `selected` is an id or none #}
+{% macro station_select(stations, selected, name='station_id', all_label=none, required=false, auto=false) -%}
+  <select name="{{ name }}" id="{{ name }}"{% if required %} required{% endif %}{% if auto %} onchange="this.form.submit()"{% endif %}>
+    {% if all_label %}<option value="">{{ all_label }}</option>{% endif %}
+    {% for s in stations %}
+      <option value="{{ s.id }}"{% if selected == s.id %} selected{% endif %}>
+        {{ s.name }}{% if not s.is_active %} (вимкнена){% endif %}
+      </option>
+    {% endfor %}
+  </select>
+{%- endmacro %}

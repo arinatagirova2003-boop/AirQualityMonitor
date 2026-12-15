@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import station_select %}
+{% block title %}Інциденти{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Інциденти</h1>
+  <p class="page-head__sub">Перевищення критичних порогів. Знайдено: {{ total }}.</p>
+</div>
+
+<form method="get" action="{{ url_for('incidents') }}" class="filters">
+  <div class="field">
+    <label for="station_id">Місто</label>
+    {{ station_select(stations, filters.station_id or none, all_label='Усі міста') }}
+  </div>
+  <div class="field">
+    <label for="status">Статус</label>
+    <select name="status" id="status">
+      {% for value, label in [('all', 'Усі'), ('active', 'Тривають'), ('resolved', 'Завершені')] %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="date_from">З</label>
+    <input type="date" id="date_from" name="date_from" value="{{ filters.date_from }}">
+  </div>
+  <div class="field">
+    <label for="date_to">По</label>
+    <input type="date" id="date_to" name="date_to" value="{{ filters.date_to }}">
+  </div>
+  <button type="submit">Застосувати</button>
+  <a class="button button--ghost" href="{{ url_for('incidents') }}">Скинути</a>
+</form>
+
+{% if not rows %}
+  <div class="empty">Інцидентів за цими фільтрами немає.</div>
+{% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Виявлено</th><th>Місто</th><th>Забруднювач</th>
+          <th class="num">Значення</th><th class="num">Поріг</th><th class="num">Перевищення</th>
+          <th>Тривалість</th><th>Статус</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          {% set i = row.i %}
+          <tr{% if not i.resolved_at %} class="is-live"{% endif %}>
+            <td>{{ i.detected_at|dt }}</td>
+            <td>{{ row.station }}</td>
+            <td>{{ pollutant_labels.get(i.pollutant, i.pollutant) }}</td>
+            <td class="num"><b class="text-bad">{{ i.measured_value|num }}</b></td>
+            <td class="num">{{ i.threshold_value|num }}</td>
+            <td class="num">
+              {% if i.threshold_value %}×{{ '%.1f'|format(i.measured_value / i.threshold_value) }}{% else %}—{% endif %}
+            </td>
+            <td>{{ row.duration }}</td>
+            <td>
+              {% if i.resolved_at %}
+                <span class="badge badge--done">завершено {{ i.resolved_at|dt }}</span>
+              {% else %}
+                <span class="badge badge--bad"><i class="pulse" aria-hidden="true"></i>триває</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pages > 1 %}
+    {% set base = url_for('incidents') ~ '?station_id=' ~ filters.station_id ~ '&status=' ~ filters.status ~ '&date_from=' ~ filters.date_from ~ '&date_to=' ~ filters.date_to %}
+    <nav class="pager">
+      {% if page > 1 %}<a href="{{ base }}&page={{ page - 1 }}">Новіші</a>{% endif %}
+      <span>Сторінка {{ page }} з {{ pages }}</span>
+      {% if page < pages %}<a href="{{ base }}&page={{ page + 1 }}">Старіші</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endif %}
+{% endblock %}

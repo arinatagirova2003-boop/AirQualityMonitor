@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Редагування станції' if station else 'Нова станція' }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Редагування: ' ~ station.name if station else 'Нова станція' }}</h1>
+  <a href="{{ url_for('stations_index') }}">До списку станцій</a>
+</div>
+
+<form method="post" class="form-card"
+      action="{{ url_for('stations_edit', station_id=station.id) if station else url_for('stations_create') }}">
+  <div class="field{% if errors.name %} has-error{% endif %}">
+    <label for="name">Назва міста або району</label>
+    <input type="text" id="name" name="name" maxlength="255" required value="{{ values.name or '' }}">
+    {% if errors.name %}<small class="error">{{ errors.name }}</small>{% endif %}
+  </div>
+  <div class="row">
+    <div class="field{% if errors.latitude %} has-error{% endif %}">
+      <label for="latitude">Широта</label>
+      <input type="text" inputmode="decimal" id="latitude" name="latitude" required
+             placeholder="50.45010" value="{{ values.latitude if values.latitude is not none else '' }}">
+      {% if errors.latitude %}<small class="error">{{ errors.latitude }}</small>{% endif %}
+    </div>
+    <div class="field{% if errors.longitude %} has-error{% endif %}">
+      <label for="longitude">Довгота</label>
+      <input type="text" inputmode="decimal" id="longitude" name="longitude" required
+             placeholder="30.52340" value="{{ values.longitude if values.longitude is not none else '' }}">
+      {% if errors.longitude %}<small class="error">{{ errors.longitude }}</small>{% endif %}
+    </div>
+  </div>
+  <label class="checkbox">
+    <input type="checkbox" name="is_active" value="true"{% if values.is_active %} checked{% endif %}>
+    Станція активна (опитується при зборі даних)
+  </label>
+  <div class="form-actions">
+    <button type="submit">{{ 'Зберегти' if station else 'Додати' }}</button>
+  </div>
+</form>
+{% endblock %}
